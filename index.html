@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Smooth Snow Text</title>
+<style>
+  body { margin:0; overflow:hidden; background:#000; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+function resize(){
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.onresize = resize;
+
+
+// =======================================
+// 高精細テキストマップ（軽量版）
+// =======================================
+function generateTextPoints(text, maxPoints){
+  const off = document.createElement("canvas");
+  const offCtx = off.getContext("2d");
+
+  off.width = canvas.width;
+  off.height = canvas.height;
+
+  const fontSize = Math.min(canvas.width * 0.08, 110);
+  offCtx.font = `bold ${fontSize}px sans-serif`;
+  offCtx.textAlign = "center";
+  offCtx.textBaseline = "middle";
+  offCtx.fillStyle = "#fff";
+
+  offCtx.fillText(text, off.width/2, off.height/2);
+
+  const img = offCtx.getImageData(0,0,off.width,off.height);
+  const data = img.data;
+
+  let pts = [];
+  const step = 2; // ←1pxより軽いが高精細
+
+  for(let y=0;y<off.height;y+=step){
+    for(let x=0;x<off.width;x+=step){
+      let idx = (y*off.width + x)*4;
+      if(data[idx] > 20){
+        pts.push({x,y});
+      }
+    }
+  }
+
+  while(pts.length > maxPoints){
+    pts.splice(Math.random()*pts.length|0,1);
+  }
+  return pts;
+}
+
+
+// =======================================
+// 粒子数（軽量化）
+// =======================================
+const BACK_COUNT = 150;     // 400 → 150
+const TEXT_COUNT = 1500;    // 2800 → 1500
+
+let backSnow = [];
+let textSnow = [];
+let textPoints = [];
+
+
+// =======================================
+// 背景の雪（軽量）
+// =======================================
+for(let i=0;i<BACK_COUNT;i++){
+  backSnow.push({
+    x:Math.random()*canvas.width,
+    y:Math.random()*canvas.height,
+    r:Math.random()*0.6+0.2,
+    dy:Math.random()*0.6+0.3
+  });
+}
+
+
+// =======================================
+// 文字形成の粒子（軽量）
+// =======================================
+for(let i=0;i<TEXT_COUNT;i++){
+  textSnow.push({
+    x:Math.random()*canvas.width,
+    y:Math.random()*canvas.height,
+    r:Math.random()*0.4+0.2,
+    tx:0,
+    ty:0
+  });
+}
+
+
+// =======================================
+// 粒子用テキストポイント取得
+// =======================================
+textPoints = generateTextPoints("Merry Christmas!", TEXT_COUNT);
+
+
+// =======================================
+// マウス位置
+// =======================================
+let mouse = { x:-9999, y:-9999 };
+
+canvas.addEventListener("mousemove", e=>{
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+canvas.addEventListener("mouseleave", ()=>{
+  mouse.x = -9999;
+  mouse.y = -9999;
+});
+
+
+// =======================================
+// 文字配置
+// =======================================
+setTimeout(()=>{
+  textSnow.forEach((p,i)=>{
+    const pt = textPoints[i % textPoints.length];
+    p.tx = pt.x;
+    p.ty = pt.y;
+  });
+},1000);
+
+
+// =======================================
+// 雪描画（軽量化）
+// =======================================
+function drawSnow(p){
+  ctx.save();
+  ctx.shadowBlur = 6;                 // 小さくして軽量化
+  ctx.shadowColor = "rgba(255,255,255,0.4)";
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+
+// =======================================
+// メインループ（高速版）
+// =======================================
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // 背景の雪
+  backSnow.forEach(p=>{
+    p.y += p.dy;
+    if(p.y > canvas.height){
+      p.y = -5;
+      p.x = Math.random()*canvas.width;
+    }
+    drawSnow(p);
+  });
+
+  // 文字粒子
+  textSnow.forEach(p=>{
+    // --- マウス反発 ---
+    let dx = p.x - mouse.x;
+    let dy = p.y - mouse.y;
+    let dist = Math.hypot(dx,dy);
+    const radius = 120;
+
+    if(dist < radius){
+      const force = (radius - dist) / radius;
+      p.x += (dx / dist) * force * 4;
+      p.y += (dy / dist) * force * 4;
+    }
+
+    // --- 復元力 ---
+    p.x += (p.tx - p.x) * 0.05;
+    p.y += (p.ty - p.y) * 0.05;
+
+    drawSnow(p);
+  });
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+
+</body>
+</html>
